@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zoom In & Guess</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: the client's Christmas deck brought to life; light, festive, clear
+   IDEA: the page is the HONOR camera app; viewfinder + zoom selector do the reveal
+   PICTURE: the live viewfinder; tapping 1x zooms out to the answer
+   COLOUR and TYPE: deck's blush/mint/lavender ground, ornament red actions, pine green for correct, peach snowflakes; Poppins throughout
+   LAYOUT: one left-aligned column; baubles hang top-right as in the deck */
+:root{
+  --ink:#16161a; --muted:#5d5458; --red:#9c1c2a; --red-d:#7f1522; --pine:#0d6837; --peach:#f0ad91;
+  --card:rgba(255,255,255,.62); --line:rgba(22,22,26,.12);
+  color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0}
+html{background:#e6dfe3}
+body{color:var(--ink);font:400 16px/1.55 Poppins,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+.bg{position:fixed;inset:0;z-index:-2;background:#d4d8dc}.bg svg{width:100%;height:100%;display:block}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.22;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-size:180px 180px}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2.5px solid var(--ink);outline-offset:3px}
+.app{isolation:isolate;max-width:460px;margin:0 auto;padding:18px 20px 64px;min-height:100vh;position:relative}
+.screen{display:none;position:relative;z-index:1}.screen.on{display:block}
+.baubles{position:absolute;right:8px;top:0;width:110px;height:62px;z-index:0;pointer-events:none}
+.flake{position:absolute;pointer-events:none;z-index:0;color:var(--peach);opacity:.75}
+
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;font-size:14px;color:var(--muted);padding-right:110px}
+.top .logo{height:22px;width:auto;display:block}
+
+.vf{position:relative;aspect-ratio:1;background:#000;border-radius:22px;overflow:hidden;box-shadow:0 22px 40px -24px rgba(60,20,30,.55);border:6px solid #fff}
+.vf .zoom{position:absolute;inset:0;will-change:transform;transition:transform 1.7s cubic-bezier(.6,0,.2,1)}
+.vf .zoom svg{width:100%;height:100%;display:block}
+.vf .corners{position:absolute;inset:14px;pointer-events:none}
+.vf .readout{position:absolute;left:50%;top:12px;transform:translateX(-50%);font-weight:600;font-size:13px;color:#fff;
+  background:rgba(0,0,0,.5);padding:4px 11px;border-radius:999px;font-variant-numeric:tabular-nums}
+.vf .cap{position:absolute;left:0;right:0;bottom:0;padding:44px 16px 66px;background:linear-gradient(transparent,rgba(0,0,0,.82));color:#fff;opacity:0;transition:opacity .4s}
+.vf.revealed .cap{opacity:1;transition-delay:1.3s}
+.cap .place{font-weight:700;font-size:20px;line-height:1.2}
+.cap .verdict{display:flex;gap:6px;align-items:center;font-size:14px;margin-top:4px}
+.dial{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:4px;background:rgba(0,0,0,.55);padding:4px;border-radius:999px}
+.dial button{width:44px;height:44px;border-radius:50%;border:0;background:transparent;font-weight:600;font-size:13px;cursor:pointer;color:#e8e8e8}
+.dial button[aria-pressed=true]{background:#fff;color:#000}
+.dial button:disabled{opacity:.4;cursor:default}
+.dial button[aria-pressed=true]:disabled{opacity:1}
+.dial button.call{background:var(--red);color:#fff;opacity:1;animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(156,28,42,.35)}}
+.hint{font-size:13px;color:var(--muted);margin-top:12px;text-align:center}
+
+h1{font-weight:700;font-size:clamp(30px,8.6vw,40px);line-height:1.1;letter-spacing:-.015em;margin:24px 0 12px;text-wrap:balance}
+h2{font-weight:700;font-size:28px;line-height:1.15;letter-spacing:-.01em;text-wrap:balance}
+.lead{color:var(--muted);font-size:16px;max-width:40ch}
+ol.how{list-style:none;counter-reset:s;margin:24px 0 26px;background:var(--card);border-radius:18px;padding:4px 18px;backdrop-filter:blur(6px)}
+ol.how li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;padding:14px 0;font-size:15.5px;font-weight:500}
+ol.how li+li{border-top:1px solid var(--line)}
+ol.how li::before{content:counter(s);width:26px;height:26px;border-radius:50%;background:#000;color:#fff;font-size:14px;font-weight:800;display:grid;place-items:center;margin-top:1px}
+ol.how small{display:block;color:var(--muted);font-size:13.5px;font-weight:400}
+
+.btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:56px;border:0;border-radius:999px;
+  background:var(--red);color:#fff;font-weight:600;font-size:16.5px;cursor:pointer;transition:background .15s;box-shadow:0 12px 24px -14px rgba(156,28,42,.9)}
+.btn:hover{background:var(--red-d)}
+.btn:disabled{background:#cfc6c8;color:#857b7f;box-shadow:none;cursor:default}
+.btn .shut{width:22px;height:22px;border-radius:50%;border:2.5px solid currentColor;display:grid;place-items:center}
+.btn .shut::after{content:"";width:12px;height:12px;border-radius:50%;background:currentColor}
+.btn.quiet{background:#fff;color:var(--ink);box-shadow:none;border:1px solid var(--line)}
+.btn.quiet:hover{background:#f6f3f3}
+.note{font-size:13px;color:var(--muted);margin-top:12px;text-align:center}
+
+.field{margin-top:22px}
+.field label{display:block;font-weight:600;font-size:15px;margin-bottom:8px}
+.box{display:flex;align-items:center;background:#fff;border:1.5px solid var(--line);border-radius:14px;transition:border-color .15s}
+.box:focus-within{border-color:var(--ink)}
+.box.err{border-color:var(--red)}
+.box .pre{padding-left:16px;color:var(--muted);font-weight:500}
+.box input{flex:1;background:none;border:0;outline:0;font-size:17px;padding:15px 16px}
+.box input::placeholder{color:#a79da1}
+.err-msg{font-size:14px;color:var(--red);margin-top:6px;min-height:20px;font-weight:500}
+.agree{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--muted);margin:14px 0 24px}
+.agree input{width:22px;height:22px;flex:none;accent-color:var(--red);margin-top:1px}
+.blocked{display:none;background:#fff;border-left:4px solid var(--red);padding:14px 16px;margin-top:16px;font-size:15px;border-radius:0 14px 14px 0}
+.blocked.on{display:block}
+.blocked b{display:block;margin-bottom:2px}
+.back{background:none;border:0;color:var(--muted);font-size:15px;padding:12px 0;cursor:pointer;margin-top:8px}
+
+.progress{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:14px;color:var(--muted);padding-right:110px}
+.progress b{color:var(--ink);font-weight:700;font-size:16px}
+.bar{display:flex;gap:5px;margin-bottom:16px}
+.bar i{flex:1;height:5px;border-radius:3px;background:rgba(22,22,26,.12)}
+.bar i.done{background:var(--pine)}.bar i.cur{background:var(--red)}
+.ask{font-weight:600;font-size:18px;margin:20px 0 12px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{display:flex;align-items:center;gap:8px;min-height:60px;text-align:left;padding:12px 14px;border-radius:14px;border:1.5px solid transparent;
+  background:#fff;font-size:14.5px;font-weight:500;line-height:1.3;cursor:pointer}
+.opt[aria-pressed=true]{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+.opt.right{background:var(--pine);color:#fff;border-color:var(--pine);box-shadow:none}
+.opt.wrong{border-color:var(--red);color:var(--red);box-shadow:none}
+.opt:disabled{cursor:default}
+.opt:disabled:not(.right):not(.wrong){opacity:.5}
+.opt svg{flex:none}
+.step{margin-top:16px}
+
+.score{font-weight:800;font-size:clamp(64px,22vw,92px);line-height:1;margin:18px 0 2px;color:var(--red);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.score span{font-weight:500;font-size:.3em;color:var(--muted);margin-left:8px;letter-spacing:0}
+.prints{display:grid;grid-template-columns:1fr 1fr;gap:18px 14px;margin:26px 0 28px}
+.print{background:#fff;padding:7px 7px 0;border-radius:3px;box-shadow:0 12px 20px -12px rgba(60,20,30,.5)}
+.print:nth-child(odd){transform:rotate(-1.6deg)}.print:nth-child(even){transform:rotate(1.2deg) translateY(6px)}
+.print>svg{display:block;width:100%;aspect-ratio:1}
+.print p{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:8px 2px 10px;line-height:1.25}
+.print p.ok{color:var(--pine)}.print p.no{color:var(--red)}
+.entry{background:#fff;border:1.5px dashed var(--red);border-radius:18px;padding:16px 18px;margin:20px 0 4px}
+.entry b{font-weight:700;font-size:17px;display:block}
+.entry span{font-size:14px;color:var(--muted)}
+
+.dev{position:fixed;right:12px;bottom:12px;z-index:5;border:0;border-radius:999px;background:var(--ink);color:#fff;padding:10px 14px;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.drawer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;color:#1b1b1b;border-radius:18px 18px 0 0;padding:20px;max-height:70vh;overflow:auto;transform:translateY(105%);transition:transform .25s;box-shadow:0 -10px 30px rgba(0,0,0,.15)}
+.drawer.on{transform:none}
+.drawer h3{font-size:17px;font-weight:700}
+.drawer p{font-size:14px;color:#555;margin:4px 0 12px}
+.drawer table{width:100%;border-collapse:collapse;font-size:13.5px}
+.drawer th,.drawer td{text-align:left;padding:8px 4px;border-bottom:1px solid #eee}
+.drawer th{font-weight:600;color:#666;font-size:12.5px}
+.drawer .row{display:flex;gap:8px;margin-top:14px}
+.drawer .row button{flex:1;min-height:44px;border:1px solid #ccc;background:#fff;border-radius:12px;font-weight:600;cursor:pointer}
+
+@media (prefers-reduced-motion:reduce){.vf .zoom{transition-duration:.01s}.dial button.call{animation:none}.vf.revealed .cap{transition-delay:0s}}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><svg viewBox="0 0 100 200" preserveAspectRatio="xMidYMid slice">
+  <defs><filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="11"/></filter>
+  <filter id="soft2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+  <g filter="url(#soft)" opacity=".78">
+    <ellipse cx="0" cy="18" rx="45" ry="48" fill="#ecbcbd"/>
+    <ellipse cx="105" cy="5" rx="55" ry="40" fill="#86b9d0"/>
+    <ellipse cx="108" cy="150" rx="40" ry="70" fill="#8dbfd3"/>
+    <ellipse cx="20" cy="95" rx="38" ry="45" fill="#b9d2db"/>
+    <ellipse cx="0" cy="200" rx="55" ry="30" fill="#f0cfc8"/>
+  </g>
+  <g filter="url(#soft2)" fill="none" stroke-linecap="round">
+    <path d="M118 40 C70 34 30 60 42 92 C54 124 84 132 72 170 C66 188 40 196 10 200" stroke="#efe2db" stroke-width="30"/>
+    <path d="M118 40 C70 34 30 60 42 92 C54 124 84 132 72 170 C66 188 40 196 10 200" stroke="#f7f1ea" stroke-width="12"/>
+    <path d="M124 50 C80 46 46 70 56 98 C66 126 96 136 86 172" stroke="#ead0cd" stroke-width="7" opacity=".9"/>
+    <path d="M-10 168 C20 160 50 166 74 176" stroke="#f4efe5" stroke-width="18"/>
+  </g>
+</svg></div>
+<main class="app">
+  <svg class="baubles" viewBox="0 0 150 120" aria-hidden="true">
+    <g stroke="#c9a04a" stroke-width="1"><path d="M20 0v58M48 0v34M78 0v66M106 0v44M134 0v72"/></g>
+    <g><circle cx="20" cy="68" r="10" fill="#9c1c2a"/><circle cx="48" cy="44" r="10" fill="#0d6837"/><circle cx="78" cy="76" r="10" fill="#e8babc"/><circle cx="106" cy="54" r="10" fill="#9c1c2a"/><circle cx="134" cy="82" r="10" fill="#0d6837"/></g>
+    <g fill="#c9a04a"><rect x="17" y="56" width="6" height="4"/><rect x="45" y="32" width="6" height="4"/><rect x="75" y="64" width="6" height="4"/><rect x="103" y="42" width="6" height="4"/><rect x="131" y="70" width="6" height="4"/></g>
+    <g fill="none" stroke="#fff" stroke-width="1.6" opacity=".85"><path d="M12 68h16M40 44h16M70 76h16M98 54h16M126 82h16"/><path d="M14 72l4-4 4 4 4-4M42 48l4-4 4 4 4-4M72 80l4-4 4 4 4-4M100 58l4-4 4 4 4-4M128 86l4-4 4 4 4-4"/></g>
+  </svg>
+  <svg class="flake" style="left:-14px;top:230px;width:70px" viewBox="0 0 40 40" aria-hidden="true"><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 3v34M5 11.5l30 17M5 28.5l30-17"/><path d="M15 6l5 5 5-5M15 34l5-5 5 5"/></g></svg>
+  <svg class="flake" style="right:-18px;top:620px;width:84px" viewBox="0 0 40 40" aria-hidden="true"><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 3v34M5 11.5l30 17M5 28.5l30-17"/><path d="M15 6l5 5 5-5M15 34l5-5 5 5"/></g></svg>
+
+  <!-- HOME -->
+  <section class="screen on" id="home">
+    <div class="top"><img class="logo" src="logo.png" alt="HONOR"><span>600 Pro</span></div>
+    <div class="vf" id="heroVf">
+      <div class="zoom" id="heroZoom"></div>
+      <svg class="corners" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 12V0h12M88 0h12v12M100 88v12H88M12 100H0V88" fill="none" stroke="#fff" stroke-width="1.2" vector-effect="non-scaling-stroke" opacity=".8"/></svg>
+      <div class="readout" id="heroRead">3.5x</div>
+      <div class="dial" id="heroDial">
+        <button data-z="1" aria-pressed="false">1x</button><button data-z="3.5" aria-pressed="true">3.5x</button><button data-z="10" aria-pressed="false">10x</button>
+      </div>
+    </div>
+    <p class="hint">Try the zoom. This shot isn't one of the four.</p>
+    <h1>Where in Sri Lanka was this shot?</h1>
+    <p class="lead">We photographed Christmas decorations around the island up close on the HONOR 600 Pro. Name all four places to enter the draw for a HONOR 600 Pro.</p>
+    <ol class="how">
+      <li><div>Enter your name and mobile number<small>Each number can play once</small></div></li>
+      <li><div>Guess where each of 4 close-ups was taken<small>Then tap 1x to see the whole shot</small></div></li>
+      <li><div>Get all 4 right to enter the raffle<small>We'll call the winner after Christmas</small></div></li>
+    </ol>
+    <button class="btn" onclick="go('reg')"><span class="shut"></span>Start playing</button>
+  </section>
+
+  <!-- REGISTER -->
+  <section class="screen" id="reg">
+    <div class="top"><img class="logo" src="logo.png" alt="HONOR"><span>Before you play</span></div>
+    <h2>Your details</h2>
+    <p class="lead" style="margin-top:10px">If you win, this is the number we'll call.</p>
+    <form id="regForm" novalidate>
+      <div class="field"><label for="name">Full name</label>
+        <div class="box" id="nameBox"><input id="name" autocomplete="name" placeholder="Nimal Perera"></div>
+        <div class="err-msg" id="nameErr"></div></div>
+      <div class="field" style="margin-top:6px"><label for="phone">Mobile number</label>
+        <div class="box" id="phoneBox"><span class="pre">+94</span><input id="phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="77 123 4567"></div>
+        <div class="err-msg" id="phoneErr"></div></div>
+      <label class="agree"><input type="checkbox" id="agree"><span>I agree to the competition terms and to HONOR Sri Lanka contacting me about this campaign.</span></label>
+      <button class="btn" type="submit"><span class="shut"></span>Start playing</button>
+    </form>
+    <div class="blocked" id="blocked" role="alert"><b>This number has already played.</b>Each mobile number gets one game. If it scored 4 out of 4, it's already in the draw.</div>
+    <button class="back" onclick="go('home')">Back</button>
+  </section>
+
+  <!-- GAME -->
+  <section class="screen" id="game">
+    <div class="progress"><b id="pLabel">Photo 1 of 4</b><span id="pName"></span></div>
+    <div class="bar" id="bar"></div>
+    <div class="vf" id="vf">
+      <div class="zoom" id="zoom"></div>
+      <svg class="corners" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 12V0h12M88 0h12v12M100 88v12H88M12 100H0V88" fill="none" stroke="#fff" stroke-width="1.2" vector-effect="non-scaling-stroke" opacity=".8"/></svg>
+      <div class="readout" id="read">3.5x</div>
+      <div class="cap"><div class="place" id="cPlace"></div><div class="verdict" id="cVerdict"></div></div>
+      <div class="dial"><button id="z1" disabled aria-pressed="false" onclick="reveal()">1x</button><button aria-pressed="true" disabled>3.5x</button></div>
+    </div>
+    <p class="ask" id="ask">Where was this taken?</p>
+    <div class="opts" id="opts"></div>
+    <div class="step"><button class="btn" id="act" disabled onclick="act()">Lock in answer</button></div>
+  </section>
+
+  <!-- RESULTS -->
+  <section class="screen" id="done">
+    <div class="top"><img class="logo" src="logo.png" alt="HONOR"><span>Your result</span></div>
+    <div class="score" id="score"></div>
+    <h2 id="dTitle"></h2>
+    <p class="lead" id="dLead" style="margin-top:10px"></p>
+    <div class="entry" id="entry"></div>
+    <div class="prints" id="prints"></div>
+    <button class="btn quiet" id="shareBtn" onclick="share()">Share the game</button>
+    <p class="note" id="shareNote">All four photos were shot on the HONOR 600 Pro.</p>
+  </section>
+</main>
+
+<button class="dev" onclick="drawer()">Preview only: entries</button>
+<div class="drawer" id="drawer" role="dialog" aria-label="Entries table">
+  <h3>Entries table</h3>
+  <p>In the live build this is a database table with the phone number as the primary key. In this preview it's stored in your browser so you can test the one-play rule.</p>
+  <table><thead><tr><th>Phone (key)</th><th>Name</th><th>Score</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table>
+  <div class="row"><button onclick="clearDb()">Clear entries</button><button onclick="drawer()">Close</button></div>
+</div>
+
+<script>
+{
+const lights=(pts,c=['#ffd66b','#ff5a5f','#7fe3a0','#7cc7ff'])=>pts.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${p[2]||3}" fill="${c[i%c.length]}"/>`).join('');
+const string=(x1,y1,x2,y2,n,sag=14)=>{const pts=[];for(let i=0;i<=n;i++){const t=i/n;pts.push([x1+(x2-x1)*t,y1+(y2-y1)*t+Math.sin(Math.PI*t)*sag,2.6]);}return `<path d="M${x1} ${y1} Q${(x1+x2)/2} ${(y1+y2)/2+sag*2} ${x2} ${y2}" stroke="#2b2b2b" stroke-width=".8" fill="none"/>`+lights(pts);};
+
+const DEMO={focus:'52% 44%',art:`<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+  <rect width="400" height="400" fill="#13203f"/>
+  <rect y="250" width="400" height="150" fill="#2a2f3a"/><path d="M0 300h400" stroke="#3a4150" stroke-width="2"/>
+  ${[[0,120,120],[280,110,120]].map(b=>`<rect x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${250-b[1]}" fill="#e7d3b0"/><rect x="${b[0]+16}" y="${b[1]+30}" width="${b[2]-32}" height="60" fill="#3b2a22"/><rect x="${b[0]+16}" y="${b[1]+30}" width="${b[2]-32}" height="60" fill="#ffcf7a" opacity=".35"/>`).join('')}
+  <path d="M120 250 V130 Q200 40 280 130 V250" fill="none" stroke="#1f6b3f" stroke-width="16"/>
+  ${lights(Array.from({length:17},(_,i)=>{const a=Math.PI*(i/16);return[200-80*Math.cos(a),130-70*Math.sin(a)+ (i===0||i===16?0:0),4.2]}))}
+  ${lights([[120,170,4],[120,210,4],[280,170,4],[280,210,4]])}
+  <g transform="translate(208 176)"><circle r="16" fill="#e5383b"/><rect x="-4" y="-22" width="8" height="6" fill="#d9b25a"/><path d="M-8 -5q8-7 16 0" stroke="#fff" stroke-width="2" fill="none" opacity=".6"/></g>
+  <path d="M208 154 V60" stroke="#c9c9c9" stroke-width="1"/>
+  ${string(0,110,120,140,8,4)}${string(280,140,400,110,8,4)}
+  </svg>`};
+
+const SCENES=[
+ {id:'galle-face',answer:'Galle Face Green, Colombo',options:['Galle Face Green, Colombo','Unawatuna Beach','Negombo Beach','Mount Lavinia Beach'],focus:'62% 47%',
+  art:`<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2550"/><stop offset=".55" stop-color="#d9735a"/><stop offset="1" stop-color="#f4b26b"/></linearGradient></defs>
+  <rect width="400" height="250" fill="url(#sk)"/><circle cx="90" cy="215" r="26" fill="#ffd28a" opacity=".9"/><rect y="230" width="400" height="60" fill="#2c4a6e"/><path d="M0 240h400M0 252h400M0 266h400" stroke="#4d7299" stroke-width="1.2" opacity=".7"/>
+  <rect y="285" width="400" height="115" fill="#5e8a43"/><rect y="282" width="400" height="7" fill="#c9b48a"/>
+  <polygon points="60,80 80,95 62,108 45,94" fill="#ff5a5f"/><path d="M62 108 q8 30 -4 60" stroke="#fff" stroke-width=".8" fill="none" opacity=".6"/>
+  <polygon points="320,60 336,72 322,84 308,72" fill="#ffd66b"/><path d="M322 84 q-6 30 6 60" stroke="#fff" stroke-width=".8" fill="none" opacity=".6"/>
+  <rect x="244" y="300" width="8" height="40" fill="#5b3a1e"/><polygon points="248,140 300,300 196,300" fill="#1f6b3f"/><polygon points="248,140 290,250 206,250" fill="#258049"/><polygon points="248,140 280,210 216,210" fill="#2c9455"/>
+  <polygon points="248,128 252,138 263,138 254,145 257,156 248,149 239,156 242,145 233,138 244,138" fill="#ffd66b"/>
+  ${lights([[232,190],[262,196],[222,230],[250,236],[276,228],[212,268],[240,276],[268,272],[290,282],[205,292]].map(p=>[...p,4]))}
+  <circle cx="249" cy="188" r="7" fill="#d6343f"/><rect x="246" y="179" width="6" height="3" fill="#c9a04a"/><rect x="0" y="300" width="26" height="60" fill="#3d5f2a"/></svg>`},
+ {id:'lotus-tower',answer:'Lotus Tower, Colombo',options:['Altair, Colombo','Lotus Tower, Colombo','World Trade Center, Colombo','Krrish Square, Colombo'],focus:'50% 23%',
+  art:`<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="400" fill="#0d1430"/>
+  ${Array.from({length:40},(_,i)=>`<circle cx="${(i*97)%400}" cy="${(i*53)%200}" r="${i%3?0.8:1.4}" fill="#fff" opacity=".6"/>`).join('')}
+  <rect x="0" y="320" width="400" height="80" fill="#121a36"/>
+  ${[[20,250,40],[70,270,30],[300,240,45],[355,265,35],[120,295,28],[250,290,30]].map(b=>`<rect x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${400-b[1]}" fill="#1a2547"/>${Array.from({length:6},(_,j)=>`<rect x="${b[0]+6+(j%2)*(b[2]/2)}" y="${b[1]+10+Math.floor(j/2)*18}" width="6" height="6" fill="#f2c46d" opacity=".55"/>`).join('')}`).join('')}
+  <path d="M190 360 L194 150 L206 150 L210 360 Z" fill="#cfd6e6"/><path d="M194 150 L206 150 L205 360 L200 360 Z" fill="#aab4cc"/>
+  <g transform="translate(200 112)"><ellipse rx="44" ry="14" cy="34" fill="#a2365e"/><path d="M-40 30 Q-48 -10 -20 -30 Q-18 6 0 30Z" fill="#c74a7c"/><path d="M40 30 Q48 -10 20 -30 Q18 6 0 30Z" fill="#c74a7c"/><path d="M-22 30 Q-24 -20 0 -44 Q24 -20 22 30Z" fill="#e06a98"/><path d="M-8 30 Q-6 -10 0 -30 Q6 -10 8 30Z" fill="#f394b8" opacity=".8"/></g>
+  <line x1="200" y1="68" x2="200" y2="40" stroke="#cfd6e6" stroke-width="3"/><polygon points="200,26 204,36 215,36 206,43 209,54 200,47 191,54 194,43 185,36 196,36" fill="#ffd66b"/>
+  ${string(158,140,242,140,10,6)}${lights([[170,96,2.5],[230,96,2.5],[185,80,2.5],[215,80,2.5],[200,70,2.5],[164,120,2.5],[236,120,2.5]])}<circle cx="200" cy="34" r="22" fill="#ffd66b" opacity=".12"/></svg>`},
+ {id:'dutch-hospital',answer:'Old Dutch Hospital, Colombo Fort',options:['Galle Fort','Old Dutch Hospital, Colombo Fort','Arcade Independence Square','Jaffna Fort'],focus:'50% 39%',
+  art:`<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="400" fill="#e9dcc2"/><rect y="0" width="400" height="70" fill="#8a3b2a"/><path d="M0 70 L400 70" stroke="#5a2418" stroke-width="6"/>
+  ${[0,1,2,3,4].map(k=>{const x=10+k*80;return `<rect x="${x}" y="76" width="60" height="16" fill="#f4ecdb"/><rect x="${x-10}" y="92" width="14" height="250" fill="#f4ecdb"/><path d="M${x+4} 342 V170 Q${x+34} 120 ${x+64} 170 V342Z" fill="#3a2a22"/><path d="M${x+12} 342 V176 Q${x+34} 140 ${x+56} 176 V342Z" fill="#5a4330" opacity=".6"/>`}).join('')}
+  <rect x="390" y="92" width="14" height="250" fill="#f4ecdb"/><rect y="342" width="400" height="58" fill="#b5a385"/><path d="M0 360h400M0 380h400" stroke="#9c8b6e"/>
+  ${string(0,100,200,100,12,10)}${string(200,100,400,100,12,10)}
+  <g transform="translate(200 156)"><circle r="26" fill="none" stroke="#1f6b3f" stroke-width="12"/><circle r="26" fill="none" stroke="#2c9455" stroke-width="6" stroke-dasharray="4 5"/>${lights([[0,-26],[22,-13],[22,13],[0,26],[-22,13],[-22,-13]].map(p=>[...p,3.2]),['#d6343f','#ffd66b'])}<path d="M-10 24 L0 34 L10 24 L14 46 L0 38 L-14 46Z" fill="#d6343f"/></g>
+  <g transform="translate(40 330)"><rect x="-6" y="-30" width="12" height="30" fill="#7a5530"/><circle cy="-38" r="16" fill="#2c7a4a"/></g><g transform="translate(360 330)"><rect x="-6" y="-30" width="12" height="30" fill="#7a5530"/><circle cy="-38" r="16" fill="#2c7a4a"/></g></svg>`},
+ {id:'nuwara-eliya-po',answer:'Nuwara Eliya Post Office',options:['Kandy City Centre','Bandarawela Hotel','Nuwara Eliya Post Office','Grand Hotel, Nuwara Eliya'],focus:'50% 58%',
+  art:`<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="mist" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fb4c9"/><stop offset="1" stop-color="#dfe7ee"/></linearGradient>
+  <pattern id="brick" width="20" height="10" patternUnits="userSpaceOnUse"><rect width="20" height="10" fill="#a8432f"/><path d="M0 10h20M10 0v5M0 5h20M20 5v5" stroke="#7e2c1f" stroke-width="1"/></pattern></defs>
+  <rect width="400" height="400" fill="url(#mist)"/><path d="M0 210 Q80 150 160 190 T400 170 V260 H0Z" fill="#5d7f6a" opacity=".6"/><rect x="60" y="170" width="280" height="190" fill="url(#brick)"/>
+  <polygon points="50,175 200,90 350,175" fill="#3b3f4a"/><polygon points="160,120 200,60 240,120" fill="#3b3f4a"/><rect x="186" y="34" width="28" height="60" fill="url(#brick)"/><polygon points="180,36 200,10 220,36" fill="#3b3f4a"/>
+  <circle cx="200" cy="56" r="9" fill="#f4ecdb" stroke="#333"/><path d="M200 56 V50 M200 56 h5" stroke="#333" stroke-width="1.4"/><path d="M60 175 L200 100 L340 175" stroke="#f4ecdb" stroke-width="6" fill="none"/>
+  ${[90,150,250,310].map(x=>`<rect x="${x-14}" y="200" width="28" height="44" fill="#f4ecdb"/><rect x="${x-10}" y="204" width="20" height="36" fill="#2f3a4f"/><path d="M${x} 204v36M${x-10} 222h20" stroke="#f4ecdb" stroke-width="2"/>`).join('')}
+  <rect x="178" y="270" width="44" height="90" fill="#f4ecdb"/><path d="M182 360 V292 Q200 272 218 292 V360Z" fill="#3b2318"/>
+  ${string(60,180,200,105,14,0)}${string(200,105,340,180,14,0)}${string(66,258,334,258,20,6)}
+  <g transform="translate(200 234)"><circle r="12" fill="#1f6b3f"/>${lights([[0,-12],[10,-6],[10,6],[0,12],[-10,6],[-10,-6]].map(p=>[...p,2.4]),['#d6343f','#ffd66b'])}<path d="M-5 10 L0 16 L5 10 L7 22 L0 18 L-7 22Z" fill="#d6343f"/></g>
+  <rect y="360" width="400" height="40" fill="#7c8a7a"/><rect x="330" y="300" width="20" height="60" rx="8" fill="#c22a2a"/><rect x="333" y="314" width="14" height="3" fill="#222"/></svg>`}
+];
+
+const ZOOMED=5;
+const ICON={ok:'<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+            no:'<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>'};
+let uid=0;
+const art=s=>{const u='u'+(++uid);return s.art.replace(/id="(\w+)"/g,`id="$1-${u}"`).replace(/url\(#(\w+)\)/g,`url(#$1-${u})`);};
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+
+/* storage stands in for the database; phone is the key */
+let memDb={};
+const db={get(){try{return JSON.parse(localStorage.getItem('honorZoomDB')||'{}')}catch(e){return memDb}},
+          set(v){try{localStorage.setItem('honorZoomDB',JSON.stringify(v))}catch(e){memDb=v}}};
+
+let player=null,idx=0,picked=null,stage='pick',results=[];
+const go=id=>{document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));window.scrollTo(0,0)};
+window.go=go;
+
+/* count the zoom readout alongside the CSS transition */
+function countZoom(el,from,to,ms){
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches; if(reduce){el.textContent=fmt(to);return;}
+  const t0=performance.now(),ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+  const tick=now=>{const t=Math.min(1,(now-t0)/ms);el.textContent=fmt(from+(to-from)*ease(t));if(t<1)requestAnimationFrame(tick)};
+  requestAnimationFrame(tick);
+}
+const fmt=v=>(Math.abs(v-Math.round(v))<.05?Math.round(v):v.toFixed(1))+'x';
+
+/* hero demo */
+{
+  const z=$('heroZoom'); z.innerHTML=art(DEMO).replace('<svg ','<svg preserveAspectRatio="xMidYMid slice" ');
+  z.style.transformOrigin=DEMO.focus; z.style.transform='scale(3)';
+  let cur=3.5; const scale={1:1,3.5:3,10:6.5};
+  $('heroDial').addEventListener('click',e=>{
+    const b=e.target.closest('button'); if(!b) return; const v=+b.dataset.z; if(v===cur) return;
+    $('heroDial').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+    z.style.transform=`scale(${scale[v]})`; countZoom($('heroRead'),cur,v,1700); cur=v;
+  });
+}
+
+/* registration */
+const normPhone=v=>{v=v.replace(/\D/g,'');if(v.startsWith('94'))v=v.slice(2);if(v.startsWith('0'))v=v.slice(1);return v};
+$('phone').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'')});
+$('regForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const name=$('name').value.trim(),phone=normPhone($('phone').value);
+  ['nameBox','phoneBox'].forEach(i=>$(i).classList.remove('err')); $('nameErr').textContent=''; $('phoneErr').textContent=''; $('blocked').classList.remove('on');
+  let ok=true;
+  if(name.length<2){$('nameErr').textContent='Enter your full name.';$('nameBox').classList.add('err');ok=false}
+  if(!/^7\d{8}$/.test(phone)){$('phoneErr').textContent='Enter a Sri Lankan mobile number, like 077 123 4567.';$('phoneBox').classList.add('err');ok=false}
+  else if(!$('agree').checked){$('phoneErr').textContent='Tick the box to accept the terms.';ok=false}
+  if(!ok) return;
+  const key='+94'+phone,all=db.get();
+  if(all[key]){$('blocked').classList.add('on');return}
+  all[key]={name,score:null,status:'Playing',answers:[]}; db.set(all);   // saved now, so a refresh can't buy a second go
+  player={key,name}; idx=0; results=[]; $('pName').textContent=name.split(' ')[0];
+  go('game'); round();
+});
+
+/* game */
+function round(){
+  const s=SCENES[idx]; picked=null; stage='pick';
+  $('pLabel').textContent=`Photo ${idx+1} of ${SCENES.length}`;
+  $('bar').innerHTML=SCENES.map((_,i)=>`<i class="${i<idx?'done':i===idx?'cur':''}"></i>`).join('');
+  const z=$('zoom'); z.style.transition='none'; z.innerHTML=art(s); z.style.transformOrigin=s.focus; z.style.transform=`scale(${ZOOMED})`; void z.offsetWidth; z.style.transition='';
+  $('vf').classList.remove('revealed'); $('read').textContent='3.5x';
+  const z1=$('z1'); z1.disabled=true; z1.classList.remove('call'); z1.setAttribute('aria-pressed','false'); z1.nextElementSibling.setAttribute('aria-pressed','true');
+  $('ask').textContent='Where was this taken?';
+  $('opts').innerHTML=s.options.map((t,i)=>`<button class="opt" aria-pressed="false" data-i="${i}">${esc(t)}</button>`).join('');
+  const a=$('act'); a.disabled=true; a.textContent='Lock in answer'; a.parentElement.style.display='';
+}
+$('opts').addEventListener('click',e=>{
+  const b=e.target.closest('.opt'); if(!b||stage!=='pick') return;
+  $('opts').querySelectorAll('.opt').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  picked=SCENES[idx].options[+b.dataset.i]; $('act').disabled=false;
+});
+window.act=()=>{
+  if(stage==='pick'){
+    stage='locked';
+    $('opts').querySelectorAll('.opt').forEach(x=>x.disabled=true);
+    $('ask').textContent='Answer locked. Tap 1x to zoom out.';
+    $('act').parentElement.style.display='none';
+    const z1=$('z1'); z1.disabled=false; z1.classList.add('call'); z1.focus({preventScroll:true});
+  } else if(stage==='revealed'){
+    idx++; idx<SCENES.length?round():finish();
+  }
+};
+window.reveal=()=>{
+  if(stage!=='locked') return; stage='revealed';
+  const s=SCENES[idx],right=picked===s.answer; results.push({right,picked});
+  const z1=$('z1'); z1.classList.remove('call'); z1.disabled=true; z1.setAttribute('aria-pressed','true'); z1.nextElementSibling.setAttribute('aria-pressed','false');
+  $('zoom').style.transform='scale(1)'; countZoom($('read'),3.5,1,1700);
+  $('vf').classList.add('revealed');
+  $('cPlace').textContent=s.answer;
+  $('cVerdict').innerHTML=right?ICON.ok+'You got it':ICON.no+'You picked '+esc(picked);
+  $('opts').querySelectorAll('.opt').forEach(x=>{const t=s.options[+x.dataset.i];
+    if(t===s.answer){x.classList.add('right');x.insertAdjacentHTML('afterbegin',ICON.ok)} else if(t===picked){x.classList.add('wrong');x.insertAdjacentHTML('afterbegin',ICON.no)}});
+  $('ask').textContent=right?'Correct.':'Not this one.';
+  const a=$('act'); a.parentElement.style.display=''; a.disabled=false; a.textContent=idx<SCENES.length-1?'Next photo':'See your result';
+};
+
+function finish(){
+  const n=results.filter(r=>r.right).length,win=n===SCENES.length,first=player.name.split(' ')[0];
+  const all=db.get(); all[player.key]={...all[player.key],score:n,status:win?'In the draw':'Not eligible',answers:results.map(r=>r.picked)}; db.set(all);
+  $('score').innerHTML=`${n}<span>of ${SCENES.length}</span>`;
+  $('dTitle').textContent=win?`You're in the draw, ${first}.`:`So close, ${first}.`;
+  $('dLead').textContent=win?'You named every location. We’ll call the winner on the number you gave us.':'Only players who name all four places go into the draw, and each number plays once. Thanks for playing.';
+  const e=$('entry'); e.style.display=win?'':'none';
+  e.innerHTML=`<b>${esc(player.name)}</b><span>Raffle entry for ${esc(player.key.replace(/(\+94)(\d{2})(\d{3})(\d{4})/,'$1 $2 $3 $4'))}</span>`;
+  $('prints').innerHTML=SCENES.map((s,i)=>`<figure class="print">${art(s)}<p class="${results[i].right?'ok':'no'}">${results[i].right?ICON.ok:ICON.no}${esc(s.answer.split(',')[0])}</p></figure>`).join('');
+  go('done');
+}
+window.share=()=>{
+  const text='Can you name these Christmas spots in Sri Lanka from a zoomed-in photo? Get all 4 right to enter the draw for a HONOR 600 Pro.';
+  const fallback=()=>navigator.clipboard?.writeText(text).then(()=>{$('shareNote').textContent='Copied. Paste it anywhere to share.'},()=>{$('shareNote').textContent='Sharing opens your phone’s share sheet on the live site.'});
+  if(navigator.share) navigator.share({title:'Zoom In & Guess',text}).catch(fallback); else fallback();
+};
+
+/* preview-only */
+window.drawer=()=>{const d=$('drawer');d.classList.toggle('on');if(d.classList.contains('on'))rows()};
+const rows=()=>{const r=Object.entries(db.get());$('rows').innerHTML=r.length?r.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.name)}</td><td>${v.score??'–'}</td><td>${esc(v.status)}</td></tr>`).join(''):'<tr><td colspan="4" style="color:#777">No entries yet. Play once and a row appears here.</td></tr>'};
+window.clearDb=()=>{db.set({});rows()};
+}
+</script>
+</body>
+</html>
